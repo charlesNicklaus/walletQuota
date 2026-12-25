@@ -23,14 +23,21 @@ PAYOUT_CHANNELS = {
     "smartwallet": "SMARTWALLET",
     "showpay": "SHOWPAY",
     "hoyopay": "HOYOPAY",
+    "ukpay": "UKPAY",
 }
 
 
-def _order_types(metadata):
+def _order_types(provider, metadata):
     types = metadata.get("order_types", (metadata.get("order_type"),))
     if not isinstance(types, (list, tuple)) or not types:
         return None
-    if any(type(value) is not int or value < 1 for value in types):
+    if any(type(value) is not int for value in types):
+        return None
+    if provider == "ukpay":
+        # The recommended tab is numbered zero. All four tabs define the scope.
+        if sorted(types) != [0, 1, 2, 3]:
+            return None
+    elif min(types) < 1:
         return None
     return ",".join(str(value) for value in sorted(set(types)))
 
@@ -58,7 +65,7 @@ def _observation_time(channel, types, run_finished_at):
 def build_sulu_export(report, run_id):
     rows = []
     for channel in report.channels:
-        types = _order_types(channel.metadata)
+        types = _order_types(channel.provider, channel.metadata)
         failed = channel.status == "error"
         rows.append((
             run_id, report.started_at, channel.provider, PAYOUT_CHANNELS.get(channel.provider),

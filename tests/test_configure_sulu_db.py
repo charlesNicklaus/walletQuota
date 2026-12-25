@@ -98,6 +98,7 @@ class ConfigureSuluDatabaseTests(TestCase):
             if "-c" in command:
                 query = command[command.index("-c") + 1].lower()
                 for required in ("current_database()", "public.t_payout_order", "requires_review",
+                                 "pg_get_viewdef", "ukpay",
                                  "has_table_privilege", "public.t_payout_pool_snapshot", "'insert'"):
                     self.assertIn(required, query)
             self.assertNotIn("local-test-secret", repr(call["env"]))

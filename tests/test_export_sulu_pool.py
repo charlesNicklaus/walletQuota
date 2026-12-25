@@ -99,3 +99,14 @@ class ExportSuluPoolTests(TestCase):
                         "123.4567890123", "0.0000000018", "wallet_accounts", "wallet_orders"):
             with self.subTest(private=private):
                 self.assertNotIn(private, sql)
+
+    def test_ukpay_four_tabs_include_zero_without_relaxing_other_channels(self):
+        pools = [{"order_type": n, "finished_at": FINISH, "complete": True} for n in range(4)]
+        meta = {"order_types": [0, 1, 2, 3], "pool_snapshots": pools}
+        sql = export(ProviderResult.success("ukpay", (), meta),
+                     ProviderResult.success("showpay", (), meta))
+        self.assertIn(f"E'ukpay', E'UKPAY', {OBSERVED}, E'0,1,2,3', E'success', TRUE, 0", sql)
+        self.assertIn("E'SHOWPAY', NULL, NULL", sql)
+        for types in ([0, 1], [1, 2, 3], [False, 1, 2, 3]):
+            sql = export(ProviderResult.success("ukpay", (), {**meta, "order_types": types}))
+            self.assertIn("E'UKPAY', NULL, NULL", sql)

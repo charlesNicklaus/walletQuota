@@ -1,6 +1,6 @@
 # walletQuota
 
-并发登录所有已启用的支付渠道，读取各自订单池全部分页，最后返回一个综合结果：
+并发读取已启用渠道的订单池，按各渠道支持的分页或标签生成综合报告。
 
 ```text
 total:    所有完整成功渠道的可信总计
@@ -10,11 +10,12 @@ penguinpay: PenguinPay 的订单数、金额、金额分布或错误状态
 sharkpay: SharkPay 的订单数、金额、金额分布或错误状态
 smartwallet: SmartWallet 的订单数、金额、金额分布或错误状态
 showpay:   ShowPay 的订单数、金额、金额分布或错误状态
+ukpay:     UKPAY（Spro Deal）四个标签去重后的可接订单及金额
 ```
 
 一个渠道失败不会影响其他渠道。失败和不完整渠道会保留在报告中，但不会混入 `total`。
 
-当前已接入 `atgpay`、`millerpay`、`penguinpay`、`sharkpay`、`smartwallet` 和 `showpay`。工具通过各渠道的只读接口采集订单和账户信息。
+当前已接入 `atgpay`、`millerpay`、`penguinpay`、`sharkpay`、`smartwallet`、`showpay` 和 `ukpay`。工具通过各渠道的只读接口采集订单和账户信息。
 
 ## 环境要求
 
@@ -124,6 +125,14 @@ python3 wallet_quota.py --env-file .env.showpay
 
 默认读取 ShowPay 的 Deposit → Task 订单池（`SHOWPAY_ORDER_TYPE=1`），按金额升序分页，每页 10 笔。要单独读取 More Earn 或 UPI 页签，可将 `SHOWPAY_ORDER_TYPE` 分别设为 `3` 或 `4`。每次报告统计一个订单池。登录和只读请求发往 `https://api.showpayweb.com/app`。
 
+### UKPAY（Spro Deal）配置
+
+在现有 `ENABLED_PROVIDERS` 末尾加上 `,ukpay`。采集机使用本人已验证的登录会话。默认从项目根目录的 `.local-secrets/spro-deal-session.json` 读取，也可在 `.env` 中用 `UKPAY_SESSION_FILE` 指定文件。相对路径从运行目录解析。文件内容为 JSON 对象，`appToken` 和 `memberCode` 必须是字符串，分别来自 4.1.1 登录响应的 `body.token` 和 `body.memberCode`。文件权限建议设为 `0600`。会话失效时，通过正常登录完成短信验证后替换文件。下一轮自动重读，无需重启。
+
+每轮只向 `https://app-api.ukpaycenter.com/app/api/orderOut/searchList` 发送 POST 请求。按 `orderAmountRange` 依次查询推荐（0）、小额（1）、中额（2）、大额（3），不发送分页参数。默认标签间隔 `UKPAY_REQUEST_DELAY_MS=1000`，超时 `UKPAY_TIMEOUT_SECONDS=30`。读取中断时最多重试一次。采集器不发短信、不自动登录、不查收款账户，也不操作订单。
+
+只汇总 `payStatus=0` 的可接订单。同一轮按 `id` 去重，取 `orderAmount` 为本金、`commissionAmount` 为佣金，后者已含额外佣金。四次查询均有效且同一订单无冲突时计入 `total`。部分标签失败或同一订单数据冲突时保留已观察的明细，标记为 `partial` 并排除出总计。无有效响应时标记为 `error`。查看 `channels.ukpay.metadata.pool_snapshots` 可核对各标签的时间和笔数。该渠道统计本轮四个标签可见的订单，服务端未提供全平台总笔数。
+
 ## 使用
 
 运行所有已启用渠道：
@@ -165,7 +174,7 @@ python3 wallet_quota.py --verbose
 
 Sulu Pay 需要查看哪些已查代付池为空时，可同时启用独立的渠道汇总同步。Mac Studio 安装步骤、Sulu 的建表脚本和运营查询见 [Sulu Pay 订单池汇总](sql/README.md#在-sulu-pay-中查看上游代付订单池)。
 
-PostgreSQL migration 执行完成后，在本地 `.env` 配置各渠道账号，以及 `PGDATABASE=walletquota`。`ENABLED_PROVIDERS` 控制 ATG、Miller、Penguin、Shark、SmartWallet 和 ShowPay。启动脚本额外启用 Hoyo，读取 `HOYOPAY_PHONE` 和 `HOYOPAY_PASSWORD`。某渠道配置或采集失败时，其余渠道继续运行，失败及不完整渠道不计入可信总计。
+PostgreSQL migration 执行完成后，在本地 `.env` 配置各渠道账号，以及 `PGDATABASE=walletquota`。`ENABLED_PROVIDERS` 控制 ATG、Miller、Penguin、Shark、SmartWallet、ShowPay 和 UKPAY。启动脚本额外启用 Hoyo，读取 `HOYOPAY_PHONE` 和 `HOYOPAY_PASSWORD`。某渠道配置或采集失败时，其余渠道继续运行，失败及不完整渠道不计入可信总计。
 
 ```bash
 ./start.sh
@@ -294,8 +303,8 @@ ATG Pay、MillerPay 和 PenguinPay 都读取完整订单池，并尽力从同样
 
 ## 状态和退出码
 
-- `success`：所有启用渠道均成功且分页完整。
-- `partial`：至少一个渠道失败或分页不完整，综合报告仍已生成。
+- `success` 表示所有启用渠道均成功完成各自的采集范围。
+- `partial` 表示至少一个渠道失败或采集不完整，综合报告仍已生成。
 
 命令退出码：
 
@@ -326,7 +335,7 @@ python3 -m unittest discover -s tests -v
 
 ## 安全边界
 
-- 凭据只从本地 `.env` 读取，不提供密码命令行参数。
+- 凭据从本地 `.env` 或 UKPAY 私有会话文件读取，不提供密码命令行参数。
 - 报告和日志不会写入密码、Token、Session Key、Cookie、签名或原始认证响应。
 - 每个 Provider 只允许访问其显式列出的 HTTPS 主机和只读接口；ATG 基址固定为 `https://api.atg-game.com/app`，MillerPay 基址固定为 `https://api.millerpay-app.com/app`，Web Origin 为 `https://app-web.millerpay-app.com`；PenguinPay API Base 为 `https://api.penguinpay-app.com/app`，Web Origin 为 `https://app-web.penguinpay-app.com`。
 - ATG Pay 只允许调用：

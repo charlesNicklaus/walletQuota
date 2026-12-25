@@ -29,7 +29,8 @@ CREATE OR REPLACE VIEW public.v_payout_pool_current AS
 WITH providers(provider, requires_review) AS (
     -- DONEPAY's crawler uses MillerPay's legacy API pending business review.
     VALUES ('atgpay', false), ('millerpay', true), ('penguinpay', false),
-           ('sharkpay', false), ('smartwallet', false), ('showpay', false), ('hoyopay', false)
+           ('sharkpay', false), ('smartwallet', false), ('showpay', false), ('hoyopay', false),
+           ('ukpay', false)
 ), latest AS (
     SELECT run_id, run_started_at
     FROM public.t_payout_pool_snapshot

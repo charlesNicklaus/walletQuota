@@ -34,7 +34,8 @@ SELECT json_build_array(
         SELECT 1 FROM pg_attribute
         WHERE attrelid = to_regclass('public.v_payout_pool_current')
           AND attname = 'requires_review' AND NOT attisdropped
-    ),
+    ) AND position(quote_literal('ukpay') in
+        pg_get_viewdef(to_regclass('public.v_payout_pool_current'))) > 0,
     has_schema_privilege(current_user, 'public', 'USAGE') AND
     has_table_privilege(current_user, to_regclass('public.t_payout_pool_snapshot'), 'INSERT')
 )

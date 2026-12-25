@@ -8,6 +8,7 @@ from .providers.penguinpay import PenguinPayProvider
 from .providers.sharkpay import SharkPayProvider
 from .providers.showpay import ShowPayProvider
 from .providers.smartwallet import SmartWalletProvider
+from .providers.ukpay import UKPayProvider
 
 
 ProviderFactory = Callable[[Mapping[str, str], Mapping[str, Any]], Any]
@@ -32,6 +33,7 @@ PROVIDER_FACTORIES: Mapping[str, ProviderFactory] = {
     "smartwallet": lambda values, overrides: SmartWalletProvider(
         values, overrides=overrides
     ),
+    "ukpay": UKPayProvider,
 }
 
 
